@@ -1,0 +1,120 @@
+from tests.test_auth_and_isolation import register_and_headers
+
+
+def test_end_to_end_career_workflows(client):
+    headers = register_and_headers(client, "workflow@example.com", "Rohan Verma")
+
+    # 1. Paste Resume
+    res_resp = client.post(
+        "/api/v1/resumes/text",
+        json={
+            "title": "ML Fresher Resume",
+            "raw_text": (
+                "Rohan Verma\nrohan@example.com\nSUMMARY\nCS grad skilled in Python, SQL, FastAPI, Scikit-learn.\n"
+                "SKILLS\nPython, SQL, FastAPI, Scikit-learn, Pandas, Git\n"
+                "PROJECTS\nNLP Ticket Classifier - Built TF-IDF classifier in Scikit-learn with 89% F1.\n"
+                "EDUCATION\nB.Tech Computer Science 2026"
+            ),
+        },
+        headers=headers,
+    )
+    assert res_resp.status_code == 201, res_resp.text
+
+    # 2. Match Job Description
+    match_resp = client.post(
+        "/api/v1/jobs/match",
+        json={
+            "job_title": "Junior Data Analyst",
+            "company": "TestCorp",
+            "job_description": (
+                "Seeking Junior Data Analyst proficient in Python, SQL, Power BI, Statistics, and Excel "
+                "to build dashboards and analyze customer cohorts."
+            ),
+        },
+        headers=headers,
+    )
+    assert match_resp.status_code == 200, match_resp.text
+    m = match_resp.json()
+    assert 0 <= m["overall_match"] <= 100
+    assert "Python" in m["matched_skills"]
+    assert "Power BI" in m["missing_skills"]
+
+    # 3. Discover Jobs
+    disc_resp = client.post("/api/v1/jobs/discover", json={"target_role": "Data Analyst"}, headers=headers)
+    assert disc_resp.status_code == 200
+    assert len(disc_resp.json()["jobs"]) >= 1
+
+    # 4. Skill Gap & Roadmap + Toggle Task
+    sg_resp = client.post("/api/v1/skills/analyze-gap", json={"target_role": "Data Analyst"}, headers=headers)
+    assert sg_resp.status_code == 201, sg_resp.text
+    roadmap = sg_resp.json()
+    assert len(roadmap["tasks"]) >= 6
+    first_task_id = roadmap["tasks"][0]["id"]
+    toggle_resp = client.patch(f"/api/v1/skills/tasks/{first_task_id}/toggle", headers=headers)
+    assert toggle_resp.status_code == 200
+    assert toggle_resp.json()["progress_percentage"] > 0
+
+    # 5. AI Career Chat
+    chat_resp = client.post("/api/v1/chat/message", json={"message": "How can I improve my resume?"}, headers=headers)
+    assert chat_resp.status_code == 200
+    assert len(chat_resp.json()["messages"]) == 2
+
+    # 6. Mock Interview Start -> Answer -> Complete
+    iv_start = client.post(
+        "/api/v1/interviews/start",
+        json={"job_role": "Data Analyst", "interview_type": "SQL", "difficulty_level": "Medium", "question_count": 3},
+        headers=headers,
+    )
+    assert iv_start.status_code == 201
+    session_id = iv_start.json()["id"]
+
+    iv_ans = client.post(
+        f"/api/v1/interviews/{session_id}/answer",
+        json={
+            "question_number": 1,
+            "user_answer": "WHERE filters rows before aggregation while HAVING filters grouped rows after GROUP BY, for example filtering departments with COUNT(*) > 5.",
+        },
+        headers=headers,
+    )
+    assert iv_ans.status_code == 200
+    assert iv_ans.json()["overall_question_score"] > 0
+
+    iv_comp = client.post(f"/api/v1/interviews/{session_id}/complete", headers=headers)
+    assert iv_comp.status_code == 200
+    assert iv_comp.json()["status"] == "completed"
+
+    # 7. Resume Builder + PDF & DOCX export
+    bld_resp = client.post(
+        "/api/v1/builder/resumes",
+        json={
+            "title": "Rohan ATS Resume",
+            "target_role": "Data Analyst",
+            "template_name": "modern_ats",
+            "content_json": {
+                "full_name": "Rohan Verma",
+                "headline": "Aspiring Data Analyst",
+                "email": "rohan@example.com",
+                "skills": ["Python", "SQL", "FastAPI"],
+                "projects": ["NLP Ticket Classifier"],
+                "education": ["B.Tech CS 2026"],
+            },
+        },
+        headers=headers,
+    )
+    assert bld_resp.status_code == 201
+    bld_id = bld_resp.json()["id"]
+
+    pdf_dl = client.get(f"/api/v1/builder/resumes/{bld_id}/export/pdf", headers=headers)
+    assert pdf_dl.status_code == 200
+    assert pdf_dl.headers["content-type"] == "application/pdf"
+    assert pdf_dl.content.startswith(b"%PDF")
+
+    docx_dl = client.get(f"/api/v1/builder/resumes/{bld_id}/export/docx", headers=headers)
+    assert docx_dl.status_code == 200
+
+    # 8. Dashboard metrics reflect live data
+    dash = client.get("/api/v1/dashboard/metrics", headers=headers)
+    assert dash.status_code == 200
+    assert dash.json()["total_resumes"] == 1
+    assert dash.json()["total_interviews"] == 1
+    assert dash.json()["career_readiness_score"] > 0
