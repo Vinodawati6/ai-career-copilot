@@ -1,3 +1,4 @@
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -379,8 +380,18 @@ def seed_demo_user(db: Session) -> None:
     db.commit()
 
 
+def _ensure_profile_columns() -> None:
+    inspector = inspect(engine)
+    if "user_profiles" in inspector.get_table_names():
+        cols = {c["name"] for c in inspector.get_columns("user_profiles")}
+        if "apna_url" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE user_profiles ADD COLUMN apna_url VARCHAR(500) DEFAULT ''"))
+
+
 def init_db() -> None:
     Base.metadata.create_all(bind=engine)
+    _ensure_profile_columns()
     settings = get_settings()
     db = SessionLocal()
     try:

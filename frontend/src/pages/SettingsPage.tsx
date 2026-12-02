@@ -72,6 +72,7 @@ export const SettingsPage: React.FC = () => {
         work_preference: profile.work_preference,
         bio: profile.bio,
         linkedin_url: profile.linkedin_url,
+        apna_url: profile.apna_url,
         github_url: profile.github_url,
         portfolio_url: profile.portfolio_url,
       });
@@ -392,11 +393,17 @@ export const SettingsPage: React.FC = () => {
                 placeholder="Target Roles (comma separated)"
                 className="input-field"
               />
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2">
                 <input
                   value={profile.linkedin_url}
                   onChange={(e) => setProfile({ ...profile, linkedin_url: e.target.value })}
-                  placeholder="LinkedIn URL"
+                  placeholder="LinkedIn Profile URL"
+                  className="input-field text-xs"
+                />
+                <input
+                  value={profile.apna_url || ""}
+                  onChange={(e) => setProfile({ ...profile, apna_url: e.target.value })}
+                  placeholder="Apna Profile URL"
                   className="input-field text-xs"
                 />
                 <input

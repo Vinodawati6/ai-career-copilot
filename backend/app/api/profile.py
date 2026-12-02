@@ -57,6 +57,7 @@ def get_profile(current_user: User = Depends(get_current_user), db: Session = De
         work_preference=profile.work_preference or "Any",
         bio=profile.bio or "",
         linkedin_url=profile.linkedin_url or "",
+        apna_url=profile.apna_url or "",
         github_url=profile.github_url or "",
         portfolio_url=profile.portfolio_url or "",
         updated_at=profile.updated_at,

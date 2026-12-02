@@ -24,6 +24,7 @@ export interface UserProfile {
   work_preference: string;
   bio: string;
   linkedin_url: string;
+  apna_url: string;
   github_url: string;
   portfolio_url: string;
   updated_at: string;
@@ -121,6 +122,37 @@ export interface DiscoveredJob {
   matched_skills: string[];
   missing_skills: string[];
   why_matches: string;
+}
+
+export interface PortalLinkItem {
+  id: "linkedin" | "apna";
+  name: string;
+  search_url: string;
+  portal_home_url: string;
+  profile_url: string;
+  is_connected: boolean;
+  description: string;
+}
+
+export interface PortalLinksResponse {
+  search_query: string;
+  target_role: string;
+  location: string;
+  skills_used: string[];
+  linkedin_url: string;
+  apna_url: string;
+  linkedin_connected: boolean;
+  apna_connected: boolean;
+  portals: PortalLinkItem[];
+}
+
+export interface QuickApplyPrepResponse {
+  platform: string;
+  job_url: string;
+  match: JobMatch;
+  cover_letter: CoverLetter;
+  recruiter_note: string;
+  application: JobApplication | null;
 }
 
 export interface SkillItem {

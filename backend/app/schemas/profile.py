@@ -17,6 +17,7 @@ class ProfileUpdate(BaseModel):
     work_preference: Optional[str] = Field(None, max_length=64)
     bio: Optional[str] = Field(None, max_length=3000)
     linkedin_url: Optional[str] = Field(None, max_length=500)
+    apna_url: Optional[str] = Field(None, max_length=500)
     github_url: Optional[str] = Field(None, max_length=500)
     portfolio_url: Optional[str] = Field(None, max_length=500)
 
@@ -38,6 +39,7 @@ class ProfileOut(BaseModel):
     work_preference: str = "Any"
     bio: str = ""
     linkedin_url: str = ""
+    apna_url: str = ""
     github_url: str = ""
     portfolio_url: str = ""
     updated_at: datetime

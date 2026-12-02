@@ -142,3 +142,46 @@ def test_end_to_end_career_workflows(client):
     )
     assert clr_key.status_code == 200
     assert clr_key.json()["has_gemini_key"] is False
+
+    # 10. LinkedIn & Apna Connect + Quick-Apply Prep
+    prof_up = client.put(
+        "/api/v1/profile",
+        json={
+            "linkedin_url": "https://www.linkedin.com/in/rohan-verma",
+            "apna_url": "https://apna.co/profile/rohan-verma",
+        },
+        headers=headers,
+    )
+    assert prof_up.status_code == 200
+    assert prof_up.json()["apna_url"] == "https://apna.co/profile/rohan-verma"
+
+    portal_res = client.post(
+        "/api/v1/jobs/portal-links",
+        json={"target_role": "Data Analyst", "location": "Bengaluru", "work_preference": "Remote"},
+        headers=headers,
+    )
+    assert portal_res.status_code == 200
+    portals_json = portal_res.json()
+    assert portals_json["linkedin_connected"] is True
+    assert portals_json["apna_connected"] is True
+    assert any("linkedin.com/jobs/search" in p["search_url"] for p in portals_json["portals"])
+    assert any("apna.co/jobs" in p["search_url"] for p in portals_json["portals"])
+
+    qa_res = client.post(
+        "/api/v1/jobs/quick-apply-prep",
+        json={
+            "platform": "LinkedIn",
+            "job_title": "Data Analyst",
+            "company": "FinPulse",
+            "job_url": "https://www.linkedin.com/jobs/view/12345",
+            "job_description": "Looking for Data Analyst with Python, SQL, Pandas, and Excel to build KPI dashboards.",
+            "log_application": True,
+            "application_status": "Applied",
+        },
+        headers=headers,
+    )
+    assert qa_res.status_code == 200, qa_res.text
+    qa_json = qa_res.json()
+    assert qa_json["match"]["overall_match"] > 0
+    assert "FinPulse" in qa_json["recruiter_note"]
+    assert qa_json["application"]["status"] == "Applied"

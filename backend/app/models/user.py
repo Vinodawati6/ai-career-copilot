@@ -51,6 +51,7 @@ class UserProfile(Base):
     work_preference = Column(String(64), default="Any")  # Remote | Hybrid | On-site | Any
     bio = Column(Text, default="")
     linkedin_url = Column(String(500), default="")
+    apna_url = Column(String(500), default="")
     github_url = Column(String(500), default="")
     portfolio_url = Column(String(500), default="")
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)

@@ -39,3 +39,23 @@ class JobDiscoveryRequest(BaseModel):
     expected_salary: str = ""
     work_preference: str = ""
     skills: List[str] = []
+
+
+class PortalLinksRequest(BaseModel):
+    target_role: str = Field(default="", max_length=255)
+    location: str = Field(default="", max_length=255)
+    work_preference: str = Field(default="Any", max_length=64)
+    experience_level: str = Field(default="", max_length=64)
+    skills: List[str] = []
+
+
+class QuickApplyPrepRequest(BaseModel):
+    platform: str = Field(default="LinkedIn", pattern="^(LinkedIn|Apna|Other)$")
+    resume_id: Optional[int] = None
+    job_title: str = Field(..., min_length=2, max_length=255)
+    company: str = Field(default="", max_length=255)
+    location: str = Field(default="", max_length=255)
+    job_url: str = Field(default="", max_length=500)
+    job_description: str = Field(..., min_length=40, max_length=40000)
+    log_application: bool = True
+    application_status: str = Field(default="Applied", pattern="^(Wishlist|Applied)$")
