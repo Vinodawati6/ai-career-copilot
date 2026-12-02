@@ -47,4 +47,7 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_BASE_URL
-        value: https://ai-career-copilot-api.onrender.com/api/v1
+        fromService:
+          type: web
+          name: ai-career-copilot-api
+          property: host

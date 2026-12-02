@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Bot, Loader2, MessageSquarePlus, Send, Sparkles, Trash2, User as UserIcon } from "lucide-react";
-import { api, getApiError } from "../lib/api";
+import { API_BASE, api, getApiError } from "../lib/api";
 import { useToast } from "../context/ToastContext";
 import { GlassCard } from "../components/ui/GlassCard";
 import type { ChatConversation, ChatMessage } from "../types";
@@ -71,8 +71,7 @@ export const CareerChatPage: React.FC = () => {
 
     try {
       const token = localStorage.getItem("copilot_token");
-      const base = import.meta.env.VITE_API_BASE_URL || "/api/v1";
-      const resp = await fetch(`${base}/chat/stream`, {
+      const resp = await fetch(`${API_BASE}/chat/stream`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
