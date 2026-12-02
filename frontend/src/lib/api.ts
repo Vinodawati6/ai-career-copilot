@@ -1,12 +1,17 @@
 import axios from "axios";
 
-export function resolveApiBase(): string {
-  const raw = (import.meta.env.VITE_API_BASE_URL || "").trim();
+export function resolveApiBase(override?: string): string {
+  const raw = (override ?? import.meta.env.VITE_API_BASE_URL ?? "").trim();
   if (!raw) return "/api/v1";
   if (raw.startsWith("http://") || raw.startsWith("https://")) {
     return raw.endsWith("/api/v1") ? raw : `${raw.replace(/\/+$/, "")}/api/v1`;
   }
-  return `https://${raw.replace(/\/+$/, "")}/api/v1`;
+  const hostWithoutPort = raw.replace(/\/+$/, "").split(":")[0];
+  const resolvedHost =
+    hostWithoutPort.includes(".") || hostWithoutPort === "localhost"
+      ? hostWithoutPort
+      : `${hostWithoutPort}.onrender.com`;
+  return `https://${resolvedHost}/api/v1`;
 }
 
 export const API_BASE = resolveApiBase();
