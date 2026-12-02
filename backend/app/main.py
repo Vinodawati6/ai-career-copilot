@@ -71,7 +71,17 @@ app.include_router(applications.router, prefix=prefix)
 app.include_router(dashboard.router, prefix=prefix)
 
 
-@app.get("/health")
+@app.api_route("/", methods=["GET", "HEAD"])
+def root_status():
+    return {
+        "status": "ok",
+        "app": settings.APP_NAME,
+        "health": "/health",
+        "docs": "/docs",
+    }
+
+
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health_check():
     return {
         "status": "healthy",

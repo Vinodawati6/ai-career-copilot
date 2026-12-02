@@ -8,6 +8,13 @@ def register_and_headers(client, email: str, full_name: str = "Test Candidate", 
     return {"Authorization": f"Bearer {token}"}
 
 
+def test_health_and_root_head_routes(client):
+    assert client.get("/").status_code == 200
+    assert client.head("/").status_code == 200
+    assert client.get("/health").status_code == 200
+    assert client.head("/health").status_code == 200
+
+
 def test_register_login_and_me(client):
     headers = register_and_headers(client, "alice@example.com", "Alice Tester")
     me = client.get("/api/v1/auth/me", headers=headers)

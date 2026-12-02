@@ -18,7 +18,7 @@ export const API_BASE = resolveApiBase();
 
 export const api = axios.create({
   baseURL: API_BASE,
-  timeout: 60000,
+  timeout: 90000,
 });
 
 api.interceptors.request.use((config) => {
