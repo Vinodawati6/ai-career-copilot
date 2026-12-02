@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { CheckCircle2, Cpu, KeyRound, Loader2, Plus, Save, Trash2, User } from "lucide-react";
+import { CheckCircle2, Cpu, KeyRound, Loader2, Lock, Plus, Save, Trash2, User } from "lucide-react";
 import { api, getApiError } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -27,6 +27,11 @@ export const SettingsPage: React.FC = () => {
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingAI, setSavingAI] = useState(false);
   const [testingAI, setTestingAI] = useState(false);
+
+  // Password change
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -68,6 +73,7 @@ export const SettingsPage: React.FC = () => {
         bio: profile.bio,
         linkedin_url: profile.linkedin_url,
         github_url: profile.github_url,
+        portfolio_url: profile.portfolio_url,
       });
       setProfile(data);
       await refreshUser();
@@ -102,6 +108,36 @@ export const SettingsPage: React.FC = () => {
       notify(getApiError(err, "Could not save AI settings."), "error");
     } finally {
       setSavingAI(false);
+    }
+  };
+
+  const handleClearKey = async (target: "gemini" | "openai") => {
+    try {
+      const payload = target === "gemini" ? { clear_gemini_key: true } : { clear_openai_key: true };
+      const { data } = await api.put<AISettings>("/profile/ai-settings", payload);
+      setAiCfg(data);
+      await refreshAISettings();
+      notify(`${target === "gemini" ? "Gemini" : "OpenAI"} API key cleared.`, "info");
+    } catch (err) {
+      notify(getApiError(err, "Could not clear API key."), "error");
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setChangingPassword(true);
+    try {
+      await api.post("/auth/change-password", {
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
+      setCurrentPassword("");
+      setNewPassword("");
+      notify("Password updated successfully!", "success");
+    } catch (err) {
+      notify(getApiError(err, "Could not update password."), "error");
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -193,9 +229,18 @@ export const SettingsPage: React.FC = () => {
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-white">Google Gemini</span>
                 {aiCfg?.has_gemini_key && (
-                  <span className="flex items-center gap-1 text-emerald-400">
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Configured ({aiCfg.gemini_key_masked})
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="flex items-center gap-1 text-emerald-400">
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Configured ({aiCfg.gemini_key_masked})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleClearKey("gemini")}
+                      className="text-[11px] text-rose-300 hover:underline"
+                    >
+                      Clear
+                    </button>
+                  </div>
                 )}
               </div>
               <input
@@ -217,9 +262,18 @@ export const SettingsPage: React.FC = () => {
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-white">OpenAI / Compatible API</span>
                 {aiCfg?.has_openai_key && (
-                  <span className="flex items-center gap-1 text-emerald-400">
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Configured ({aiCfg.openai_key_masked})
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="flex items-center gap-1 text-emerald-400">
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Configured ({aiCfg.openai_key_masked})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleClearKey("openai")}
+                      className="text-[11px] text-rose-300 hover:underline"
+                    >
+                      Clear
+                    </button>
+                  </div>
                 )}
               </div>
               <input
@@ -338,6 +392,26 @@ export const SettingsPage: React.FC = () => {
                 placeholder="Target Roles (comma separated)"
                 className="input-field"
               />
+              <div className="grid gap-3 sm:grid-cols-3">
+                <input
+                  value={profile.linkedin_url}
+                  onChange={(e) => setProfile({ ...profile, linkedin_url: e.target.value })}
+                  placeholder="LinkedIn URL"
+                  className="input-field text-xs"
+                />
+                <input
+                  value={profile.github_url}
+                  onChange={(e) => setProfile({ ...profile, github_url: e.target.value })}
+                  placeholder="GitHub URL"
+                  className="input-field text-xs"
+                />
+                <input
+                  value={profile.portfolio_url}
+                  onChange={(e) => setProfile({ ...profile, portfolio_url: e.target.value })}
+                  placeholder="Portfolio URL"
+                  className="input-field text-xs"
+                />
+              </div>
               <textarea
                 rows={3}
                 value={profile.bio}
@@ -395,6 +469,36 @@ export const SettingsPage: React.FC = () => {
             </span>
           ))}
         </div>
+      </GlassCard>
+
+      {/* Account Password */}
+      <GlassCard>
+        <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-white">
+          <Lock className="h-5 w-5 text-amber-400" /> Account Security
+        </h2>
+        <form onSubmit={handleChangePassword} className="mt-4 grid gap-3 sm:grid-cols-3">
+          <input
+            type="password"
+            required
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            placeholder="Current Password"
+            className="input-field"
+          />
+          <input
+            type="password"
+            required
+            minLength={8}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="New Password (min 8 chars)"
+            className="input-field"
+          />
+          <button type="submit" disabled={changingPassword} className="btn-secondary">
+            {changingPassword && <Loader2 className="h-4 w-4 animate-spin" />}
+            Update Password
+          </button>
+        </form>
       </GlassCard>
     </div>
   );

@@ -6,10 +6,10 @@ from sqlalchemy.orm import Session
 
 from app.core.rate_limiter import enforce_ai_rate_limit
 from app.core.security import get_current_user, sanitize_text
-from app.database.session import get_db
+from app.database.session import SessionLocal, get_db
 from app.models import ChatConversation, ChatMessage, User, UserAISettings
 from app.schemas.chat import ChatConversationOut, ChatMessageRequest
-from app.services.career_assistant import generate_chat_reply, stream_chat_reply
+from app.services.career_assistant import build_candidate_context, generate_chat_reply, stream_chat_reply
 
 router = APIRouter(prefix="/chat", tags=["AI Career Mentor"])
 
@@ -141,10 +141,18 @@ async def stream_message(
     db.refresh(conv)
 
     ai_cfg = db.query(UserAISettings).filter(UserAISettings.user_id == current_user.id).first()
+    ctx = build_candidate_context(db, current_user)
+    target_role = (ctx["target_roles"][0] if ctx["target_roles"] else "my target role")
+    suggestions = [
+        f"How can I tailor my resume for {target_role} without inventing experience?",
+        "What are the highest-leverage gaps in my current profile?",
+        f"Quiz me on 3 realistic interview questions for {target_role}.",
+    ]
     messages_for_llm = history + [{"role": "user", "content": clean_msg}]
+    conv_id = conv.id
 
     async def event_stream():
-        yield f"data: {json.dumps({'type': 'meta', 'conversation_id': conv.id})}\n\n"
+        yield f"data: {json.dumps({'type': 'meta', 'conversation_id': conv_id})}\n\n"
         full_chunks = []
         provider_used = "demo-grounded-mentor"
         async for ev_type, val in stream_chat_reply(db, current_user, messages_for_llm, ai_cfg):
@@ -155,21 +163,21 @@ async def stream_message(
                 provider_used = val
 
         full_text = "".join(full_chunks).strip()
-        suggestions = [
-            "How should I prioritize my next learning milestone?",
-            "Can you critique one of my resume projects for impact?",
-            "What interview questions should I expect for my target role?",
-        ]
-        assistant_row = ChatMessage(
-            conversation_id=conv.id,
-            role="assistant",
-            content=full_text,
-            suggested_questions=suggestions,
-            provider_used=provider_used,
-            tokens_used=0,
-        )
-        db.add(assistant_row)
-        db.commit()
-        yield f"data: {json.dumps({'type': 'done', 'conversation_id': conv.id, 'provider_used': provider_used, 'suggested_questions': suggestions})}\n\n"
+        if full_text:
+            persist_db = SessionLocal()
+            try:
+                assistant_row = ChatMessage(
+                    conversation_id=conv_id,
+                    role="assistant",
+                    content=full_text,
+                    suggested_questions=suggestions,
+                    provider_used=provider_used,
+                    tokens_used=0,
+                )
+                persist_db.add(assistant_row)
+                persist_db.commit()
+            finally:
+                persist_db.close()
+        yield f"data: {json.dumps({'type': 'done', 'conversation_id': conv_id, 'provider_used': provider_used, 'suggested_questions': suggestions})}\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")

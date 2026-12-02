@@ -50,6 +50,8 @@ class AISettingsUpdate(BaseModel):
     openai_api_key: Optional[str] = Field(None, max_length=512)
     openai_base_url: Optional[str] = Field(None, max_length=512)
     openai_model: Optional[str] = Field(None, max_length=128)
+    clear_gemini_key: bool = False
+    clear_openai_key: bool = False
 
 
 class AISettingsOut(BaseModel):

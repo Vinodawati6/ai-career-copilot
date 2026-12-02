@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer, Tooltip } from "recharts";
-import { Award, CheckCircle2, Loader2, Mic, MicOff, Play, Send } from "lucide-react";
+import { Award, CheckCircle2, Loader2, Mic, MicOff, Play, Send, Trash2 } from "lucide-react";
 import { api, getApiError } from "../lib/api";
 import { useToast } from "../context/ToastContext";
 import { EmptyState, GlassCard, ScoreRing } from "../components/ui/GlassCard";
@@ -40,6 +40,30 @@ export const MockInterviewPage: React.FC = () => {
     loadSessions();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!active) {
+      setAnswerText("");
+      return;
+    }
+    const existing = active.answers.find((a) => a.question_number === currentQ);
+    setAnswerText(existing?.user_answer || "");
+  }, [active, currentQ]);
+
+  const handleDeleteSession = async (sessionId: number) => {
+    try {
+      await api.delete(`/interviews/${sessionId}`);
+      const remaining = sessions.filter((s) => s.id !== sessionId);
+      setSessions(remaining);
+      if (active?.id === sessionId) {
+        setActive(remaining[0] || null);
+        setCurrentQ(1);
+      }
+      notify("Interview session deleted.", "info");
+    } catch (err) {
+      notify(getApiError(err, "Could not delete interview session."), "error");
+    }
+  };
 
   const handleStart = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -179,20 +203,31 @@ export const MockInterviewPage: React.FC = () => {
         {sessions.length > 0 && (
           <div className="mt-4 flex flex-wrap gap-2">
             {sessions.slice(0, 6).map((s) => (
-              <button
+              <div
                 key={s.id}
-                onClick={() => {
-                  setActive(s);
-                  setCurrentQ(1);
-                }}
-                className={`rounded-lg border px-3 py-1.5 text-xs ${
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs ${
                   active?.id === s.id
                     ? "border-violet-500/50 bg-violet-500/15 text-white"
                     : "border-white/10 bg-slate-950/60 text-slate-400"
                 }`}
               >
-                {s.interview_type} • {s.job_role} ({s.overall_score}/100)
-              </button>
+                <button
+                  onClick={() => {
+                    setActive(s);
+                    setCurrentQ(1);
+                  }}
+                  className="hover:text-white"
+                >
+                  {s.interview_type} • {s.job_role} ({s.overall_score}/100)
+                </button>
+                <button
+                  onClick={() => handleDeleteSession(s.id)}
+                  className="text-slate-500 hover:text-rose-400"
+                  title="Delete session"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
             ))}
           </div>
         )}
@@ -320,6 +355,9 @@ export const MockInterviewPage: React.FC = () => {
                 </div>
 
                 <div className="mt-3 rounded-xl border border-white/10 bg-slate-950/60 p-3 text-xs text-slate-300">
+                  <strong className="text-slate-200">Your Submitted Answer:</strong> {activeAnswerForQ.user_answer}
+                </div>
+                <div className="mt-2 rounded-xl border border-white/10 bg-slate-950/60 p-3 text-xs text-slate-300">
                   <strong className="text-violet-300">Model Answer Guidance:</strong> {activeAnswerForQ.improved_answer}
                 </div>
                 <div className="mt-2 rounded-xl border border-blue-500/20 bg-blue-500/5 p-3 text-xs text-blue-200">

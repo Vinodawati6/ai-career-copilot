@@ -6,6 +6,8 @@ STRICT RULES:
 
 RESUME_ANALYSIS_USER = """Analyze the following resume text and extracted profile sections.
 
+Target Role (if specified): {target_role}
+
 Extracted Sections:
 {parsed_summary}
 

@@ -189,3 +189,21 @@ def complete_interview(
     db.commit()
     db.refresh(session)
     return session
+
+
+@router.delete("/{session_id}")
+def delete_interview(
+    session_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    session = (
+        db.query(InterviewSession)
+        .filter(InterviewSession.id == session_id, InterviewSession.user_id == current_user.id)
+        .first()
+    )
+    if not session:
+        raise HTTPException(status_code=404, detail="Interview session not found.")
+    db.delete(session)
+    db.commit()
+    return {"message": "Interview session deleted."}

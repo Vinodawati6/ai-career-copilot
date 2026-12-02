@@ -289,5 +289,15 @@ export interface DashboardMetrics {
   application_status_breakdown: { status: string; count: number }[];
   weekly_application_trends: { week: string; applications: number }[];
   readiness_radar: { metric: string; score: number }[];
+  recent_job_matches?: {
+    job_title: string;
+    overall_match: number;
+    skills_match: number;
+    semantic_similarity: number;
+  }[];
+  interview_score_trend?: {
+    session: string;
+    score: number;
+  }[];
   recommended_next_actions: { title: string; description: string; route: string }[];
 }

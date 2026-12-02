@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   Copy,
   FileSearch,
   Loader2,
   RefreshCw,
+  Star,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -17,11 +20,13 @@ import type { ResumeItem } from "../types";
 
 export const ResumeAnalyzerPage: React.FC = () => {
   const { notify } = useToast();
+  const navigate = useNavigate();
   const [resumes, setResumes] = useState<ResumeItem[]>([]);
   const [selected, setSelected] = useState<ResumeItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
 
+  const [targetRole, setTargetRole] = useState("");
   const [pasteMode, setPasteMode] = useState(false);
   const [pasteTitle, setPasteTitle] = useState("");
   const [pasteText, setPasteText] = useState("");
@@ -52,6 +57,7 @@ export const ResumeAnalyzerPage: React.FC = () => {
       const form = new FormData();
       form.append("file", file);
       form.append("title", file.name.replace(/\.(pdf|docx)$/i, ""));
+      if (targetRole.trim()) form.append("target_role", targetRole.trim());
       const { data } = await api.post<ResumeItem>("/resumes/upload", form, {
         headers: { "Content-Type": "multipart/form-data" },
       });
@@ -72,6 +78,7 @@ export const ResumeAnalyzerPage: React.FC = () => {
       const { data } = await api.post<ResumeItem>("/resumes/text", {
         title: pasteTitle || "Pasted Resume",
         raw_text: pasteText,
+        target_role: targetRole.trim(),
       });
       notify("Resume text analyzed!", "success");
       setPasteMode(false);
@@ -89,7 +96,8 @@ export const ResumeAnalyzerPage: React.FC = () => {
   const handleReanalyze = async (resumeId: number) => {
     setAnalyzing(true);
     try {
-      await api.post(`/resumes/${resumeId}/analyze`);
+      const params = targetRole.trim() ? { target_role: targetRole.trim() } : undefined;
+      await api.post(`/resumes/${resumeId}/analyze`, null, { params });
       notify("Re-analysis complete!", "success");
       await fetchResumes();
     } catch (err) {
@@ -97,6 +105,42 @@ export const ResumeAnalyzerPage: React.FC = () => {
     } finally {
       setAnalyzing(false);
     }
+  };
+
+  const handleSetPrimary = async (resumeId: number) => {
+    try {
+      await api.patch(`/resumes/${resumeId}/primary`);
+      notify("Primary resume updated!", "success");
+      await fetchResumes();
+    } catch (err) {
+      notify(getApiError(err, "Could not set primary resume."), "error");
+    }
+  };
+
+  const handleSendToBuilder = () => {
+    if (!selected || !analysis) return;
+    navigate("/resume-builder", {
+      state: {
+        fromAnalyzer: true,
+        targetRole: targetRole.trim() || "Target Role",
+        content: {
+          full_name: selected.parsed_data.contact?.name || "",
+          headline: targetRole.trim() || "Aspiring AI & Data Professional",
+          email: selected.parsed_data.contact?.email || "",
+          phone: selected.parsed_data.contact?.phone || "",
+          location: selected.parsed_data.contact?.location || "",
+          links: (selected.parsed_data.contact?.links || []).join(" | "),
+          summary: analysis.rewritten_summary || selected.parsed_data.summary || "",
+          skills: selected.parsed_data.skills || [],
+          experience: selected.parsed_data.experience?.length
+            ? selected.parsed_data.experience
+            : analysis.suggested_bullets || [],
+          projects: selected.parsed_data.projects || [],
+          education: selected.parsed_data.education || [],
+          certifications: selected.parsed_data.certifications || [],
+        },
+      },
+    });
   };
 
   const handleDelete = async (resumeId: number) => {
@@ -131,7 +175,13 @@ export const ResumeAnalyzerPage: React.FC = () => {
             Upload a PDF or DOCX resume to extract structured sections, inspect ATS estimates, and improve clarity.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            value={targetRole}
+            onChange={(e) => setTargetRole(e.target.value)}
+            placeholder="Target Role (e.g. Data Analyst)"
+            className="input-field w-48 py-2 text-xs"
+          />
           <button onClick={() => setPasteMode(!pasteMode)} className="btn-secondary">
             {pasteMode ? "Cancel Paste" : "Paste Resume Text"}
           </button>
@@ -217,12 +267,19 @@ export const ResumeAnalyzerPage: React.FC = () => {
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-white">{r.title}</div>
-                    <div className="mt-0.5 truncate text-xs text-slate-400">
-                      {r.file_type.toUpperCase()} • ATS Est: {r.latest_analysis?.ats_score_estimate ?? "--"}/100
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-sm font-semibold text-white">{r.title}</span>
+                        {r.is_primary && (
+                          <span className="rounded bg-violet-500/25 px-1.5 py-0.5 text-[10px] font-medium text-violet-200">
+                            Primary
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 truncate text-xs text-slate-400">
+                        {r.file_type.toUpperCase()} • ATS Est: {r.latest_analysis?.ats_score_estimate ?? "--"}/100
+                      </div>
                     </div>
-                  </div>
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
@@ -249,14 +306,27 @@ export const ResumeAnalyzerPage: React.FC = () => {
                       Engine: {analysis.provider_used} • {selected.parsed_data.skills?.length || 0} skills extracted
                     </p>
                   </div>
-                  <button
-                    onClick={() => handleReanalyze(selected.id)}
-                    disabled={analyzing}
-                    className="btn-secondary text-xs"
-                  >
-                    {analyzing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                    Re-Run Analysis
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    {!selected.is_primary && (
+                      <button
+                        onClick={() => handleSetPrimary(selected.id)}
+                        className="btn-secondary text-xs"
+                      >
+                        <Star className="h-3.5 w-3.5" /> Set as Primary
+                      </button>
+                    )}
+                    <button onClick={handleSendToBuilder} className="btn-secondary text-xs">
+                      <ArrowRight className="h-3.5 w-3.5" /> Send to Builder
+                    </button>
+                    <button
+                      onClick={() => handleReanalyze(selected.id)}
+                      disabled={analyzing}
+                      className="btn-secondary text-xs"
+                    >
+                      {analyzing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                      Re-Run Analysis
+                    </button>
+                  </div>
                 </div>
 
                 <div className="mt-6 grid gap-6 md:grid-cols-3">
@@ -391,6 +461,26 @@ export const ResumeAnalyzerPage: React.FC = () => {
                         selected.parsed_data.certifications?.map((c, i) => <li key={i}>• {c}</li>)
                       ) : (
                         <li className="text-slate-500">None detected</li>
+                      )}
+                    </ul>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-slate-950/50 p-4 md:col-span-2">
+                    <div className="font-semibold text-violet-300">Experience & Internships</div>
+                    <ul className="mt-2 space-y-1 text-slate-300">
+                      {(selected.parsed_data.experience || []).length ? (
+                        selected.parsed_data.experience?.map((exp, i) => <li key={i}>• {exp}</li>)
+                      ) : (
+                        <li className="text-slate-500">None segmented</li>
+                      )}
+                    </ul>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-slate-950/50 p-4 md:col-span-2">
+                    <div className="font-semibold text-violet-300">Projects</div>
+                    <ul className="mt-2 space-y-1 text-slate-300">
+                      {(selected.parsed_data.projects || []).length ? (
+                        selected.parsed_data.projects?.map((proj, i) => <li key={i}>• {proj}</li>)
+                      ) : (
+                        <li className="text-slate-500">None segmented</li>
                       )}
                     </ul>
                   </div>

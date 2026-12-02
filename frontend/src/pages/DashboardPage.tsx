@@ -6,6 +6,9 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
   PolarAngleAxis,
   PolarGrid,
   Radar,
@@ -203,6 +206,70 @@ export const DashboardPage: React.FC = () => {
               </AreaChart>
             </ResponsiveContainer>
           </div>
+        </GlassCard>
+      </div>
+
+      {/* Job Matching Performance & Interview Progression Row */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <GlassCard>
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-display text-base font-semibold text-white">Job Matching Performance</h3>
+              <p className="text-xs text-slate-400">Overall, skills, and semantic fit across analyzed JDs</p>
+            </div>
+            <button onClick={() => navigate("/job-matcher")} className="text-xs text-violet-300 hover:underline">
+              Match JD →
+            </button>
+          </div>
+          {(metrics.recent_job_matches?.length || 0) === 0 ? (
+            <div className="flex h-56 items-center justify-center text-center text-xs text-slate-500">
+              No job descriptions matched yet. Analyze a JD in Job Matcher to track alignment scores.
+            </div>
+          ) : (
+            <div className="mt-4 h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={metrics.recent_job_matches}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                  <XAxis dataKey="job_title" tick={{ fill: "#94a3b8", fontSize: 10 }} />
+                  <YAxis domain={[0, 100]} tick={{ fill: "#94a3b8", fontSize: 11 }} />
+                  <Tooltip contentStyle={{ backgroundColor: "#0f172a", borderColor: "rgba(255,255,255,0.1)", borderRadius: 12 }} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="overall_match" name="Overall %" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="skills_match" name="Skills %" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="semantic_similarity" name="Semantic %" fill="#10b981" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </GlassCard>
+
+        <GlassCard>
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-display text-base font-semibold text-white">Mock Interview Score Trend</h3>
+              <p className="text-xs text-slate-400">Performance across completed practice sessions</p>
+            </div>
+            <button onClick={() => navigate("/mock-interview")} className="text-xs text-violet-300 hover:underline">
+              Practice →
+            </button>
+          </div>
+          {(metrics.interview_score_trend?.length || 0) === 0 ? (
+            <div className="flex h-56 items-center justify-center text-center text-xs text-slate-500">
+              Complete a session in AI Mock Interview Studio to visualize your score progression.
+            </div>
+          ) : (
+            <div className="mt-4 h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={metrics.interview_score_trend}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                  <XAxis dataKey="session" tick={{ fill: "#94a3b8", fontSize: 10 }} />
+                  <YAxis domain={[0, 100]} tick={{ fill: "#94a3b8", fontSize: 11 }} />
+                  <Tooltip contentStyle={{ backgroundColor: "#0f172a", borderColor: "rgba(255,255,255,0.1)", borderRadius: 12 }} />
+                  <Line type="monotone" dataKey="score" name="Session Score" stroke="#06b6d4" strokeWidth={2.5} dot={{ r: 4 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </GlassCard>
       </div>
 

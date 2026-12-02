@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.models import (
     InterviewSession,
     JobApplication,
+    JobDescription,
     JobMatch,
     LearningRoadmap,
     Resume,
@@ -26,7 +27,14 @@ def compute_dashboard_metrics(db: Session, user: User) -> Dict[str, Any]:
         .order_by(ResumeAnalysis.created_at.desc())
         .first()
     )
-    job_matches = db.query(JobMatch).filter(JobMatch.user_id == user.id).all()
+    job_match_rows = (
+        db.query(JobMatch, JobDescription)
+        .join(JobDescription, JobMatch.job_description_id == JobDescription.id)
+        .filter(JobMatch.user_id == user.id)
+        .order_by(JobMatch.created_at.asc())
+        .all()
+    )
+    job_matches = [m for m, _jd in job_match_rows]
     skills = db.query(Skill).filter(Skill.user_id == user.id).all()
     roadmaps = (
         db.query(LearningRoadmap)
@@ -128,6 +136,23 @@ def compute_dashboard_metrics(db: Session, user: User) -> Dict[str, Any]:
         {"metric": "Learning", "score": learning_progress},
     ]
 
+    recent_job_matches = [
+        {
+            "job_title": (jd.title or "Target Role")[:24],
+            "overall_match": round(m.overall_match, 1),
+            "skills_match": round(m.skills_match, 1),
+            "semantic_similarity": round(m.semantic_similarity, 1),
+        }
+        for m, jd in job_match_rows[-6:]
+    ]
+    interview_score_trend = [
+        {
+            "session": f"{i.interview_type[:10]} #{idx + 1}",
+            "score": round(i.overall_score, 1),
+        }
+        for idx, i in enumerate(reversed(completed_interviews[:6]))
+    ]
+
     return {
         "career_readiness_score": career_readiness_score,
         "latest_ats_score": latest_ats_score,
@@ -147,5 +172,7 @@ def compute_dashboard_metrics(db: Session, user: User) -> Dict[str, Any]:
         ],
         "weekly_application_trends": weekly_trends,
         "readiness_radar": section_breakdown,
+        "recent_job_matches": recent_job_matches,
+        "interview_score_trend": interview_score_trend,
         "recommended_next_actions": next_actions[:5],
     }

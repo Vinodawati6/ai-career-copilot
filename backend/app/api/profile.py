@@ -118,6 +118,10 @@ def update_ai_settings(
 ):
     ai_cfg = _get_or_create_ai_settings(db, current_user)
     data = payload.model_dump(exclude_unset=True)
+    if data.pop("clear_gemini_key", False):
+        ai_cfg.gemini_api_key = ""
+    if data.pop("clear_openai_key", False):
+        ai_cfg.openai_api_key = ""
     for k, v in data.items():
         if v is not None:
             setattr(ai_cfg, k, v.strip() if isinstance(v, str) else v)

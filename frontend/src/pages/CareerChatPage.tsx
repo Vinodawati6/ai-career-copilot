@@ -3,6 +3,7 @@ import { Bot, Loader2, MessageSquarePlus, Send, Sparkles, Trash2, User as UserIc
 import { API_BASE, api, getApiError } from "../lib/api";
 import { useToast } from "../context/ToastContext";
 import { GlassCard } from "../components/ui/GlassCard";
+import { SimpleMarkdown } from "../components/ui/SimpleMarkdown";
 import type { ChatConversation, ChatMessage } from "../types";
 
 const STARTER_PROMPTS = [
@@ -84,7 +85,14 @@ export const CareerChatPage: React.FC = () => {
       });
 
       if (!resp.ok || !resp.body) {
-        throw new Error("Streaming request failed");
+        let errMsg = "Streaming request failed";
+        try {
+          const errJson = await resp.json();
+          if (errJson?.detail) errMsg = String(errJson.detail);
+        } catch {
+          // ignore non-JSON error body
+        }
+        throw new Error(errMsg);
       }
 
       const reader = resp.body.getReader();
@@ -221,13 +229,13 @@ export const CareerChatPage: React.FC = () => {
                     </div>
                   )}
                   <div
-                    className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
+                    className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                       m.role === "user"
-                        ? "bg-gradient-to-r from-violet-600 to-blue-600 text-white"
+                        ? "whitespace-pre-wrap bg-gradient-to-r from-violet-600 to-blue-600 text-white"
                         : "border border-white/10 bg-slate-950/75 text-slate-200"
                     }`}
                   >
-                    {m.content}
+                    {m.role === "assistant" ? <SimpleMarkdown content={m.content} /> : m.content}
                     {m.role === "assistant" && (
                       <div className="mt-2 text-[10px] text-slate-500">Provider: {m.provider_used}</div>
                     )}
@@ -245,8 +253,8 @@ export const CareerChatPage: React.FC = () => {
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-600/25 text-violet-300">
                     <Bot className="h-4 w-4" />
                   </div>
-                  <div className="max-w-[80%] rounded-2xl border border-white/10 bg-slate-950/75 px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap text-slate-200">
-                    {streamingText}
+                  <div className="max-w-[80%] rounded-2xl border border-white/10 bg-slate-950/75 px-4 py-3 text-sm leading-relaxed text-slate-200">
+                    <SimpleMarkdown content={streamingText} />
                     <span className="ml-1 inline-block h-3.5 w-1.5 animate-pulse bg-violet-400" />
                   </div>
                 </div>

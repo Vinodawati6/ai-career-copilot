@@ -112,9 +112,33 @@ def test_end_to_end_career_workflows(client):
     docx_dl = client.get(f"/api/v1/builder/resumes/{bld_id}/export/docx", headers=headers)
     assert docx_dl.status_code == 200
 
-    # 8. Dashboard metrics reflect live data
+    # 8. Dashboard metrics reflect live data including job match & interview trends
     dash = client.get("/api/v1/dashboard/metrics", headers=headers)
     assert dash.status_code == 200
-    assert dash.json()["total_resumes"] == 1
-    assert dash.json()["total_interviews"] == 1
-    assert dash.json()["career_readiness_score"] > 0
+    dash_json = dash.json()
+    assert dash_json["total_resumes"] == 1
+    assert dash_json["total_interviews"] == 1
+    assert dash_json["career_readiness_score"] > 0
+    assert len(dash_json["recent_job_matches"]) == 1
+    assert len(dash_json["interview_score_trend"]) == 1
+
+    # 9. Delete interview session & clear AI key settings
+    del_iv = client.delete(f"/api/v1/interviews/{session_id}", headers=headers)
+    assert del_iv.status_code == 200
+    assert client.get(f"/api/v1/interviews/{session_id}", headers=headers).status_code == 404
+
+    set_key = client.put(
+        "/api/v1/profile/ai-settings",
+        json={"gemini_api_key": "AIzaTestKey1234567890"},
+        headers=headers,
+    )
+    assert set_key.status_code == 200
+    assert set_key.json()["has_gemini_key"] is True
+
+    clr_key = client.put(
+        "/api/v1/profile/ai-settings",
+        json={"clear_gemini_key": True},
+        headers=headers,
+    )
+    assert clr_key.status_code == 200
+    assert clr_key.json()["has_gemini_key"] is False

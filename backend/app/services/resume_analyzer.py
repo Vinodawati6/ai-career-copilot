@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.ai.llm_provider import llm_manager
 from app.ai.prompt_templates import RESUME_ANALYSIS_SYSTEM, RESUME_ANALYSIS_USER
 from app.models.user import UserAISettings
+from app.services.skill_gap_analyzer import ROLE_BENCHMARKS
 
 ACTION_VERBS = {
     "built", "designed", "developed", "implemented", "analyzed", "automated", "deployed",
@@ -20,6 +21,19 @@ ROLE_CORE_KEYWORDS = [
 ]
 
 
+def _resolve_target_keywords(target_role: str) -> List[str]:
+    if not target_role or not target_role.strip():
+        return ROLE_CORE_KEYWORDS
+    lower = target_role.lower()
+    for key, bench in ROLE_BENCHMARKS.items():
+        if key in lower or all(w in lower for w in key.split()):
+            return bench["technical"]
+    for key, bench in ROLE_BENCHMARKS.items():
+        if any(w in lower for w in key.split() if len(w) > 2):
+            return bench["technical"]
+    return ROLE_CORE_KEYWORDS
+
+
 def _clamp_score(val: Any, default: float = 65.0) -> float:
     try:
         num = float(val)
@@ -28,7 +42,11 @@ def _clamp_score(val: Any, default: float = 65.0) -> float:
         return default
 
 
-def _compute_heuristic_baseline(raw_text: str, parsed: Dict[str, Any]) -> Dict[str, Any]:
+def _compute_heuristic_baseline(
+    raw_text: str,
+    parsed: Dict[str, Any],
+    target_role: str = "",
+) -> Dict[str, Any]:
     words = raw_text.split()
     word_count = len(words)
     contact = parsed.get("contact", {})
@@ -75,7 +93,8 @@ def _compute_heuristic_baseline(raw_text: str, parsed: Dict[str, Any]) -> Dict[s
     )
 
     present_lower = {s.lower() for s in skills}
-    missing_kw = [kw for kw in ROLE_CORE_KEYWORDS if kw.lower() not in present_lower][:8]
+    role_keywords = _resolve_target_keywords(target_role)
+    missing_kw = [kw for kw in role_keywords if kw.lower() not in present_lower][:8]
 
     strengths: List[str] = []
     if len(skills) >= 6:
@@ -111,11 +130,12 @@ def _compute_heuristic_baseline(raw_text: str, parsed: Dict[str, Any]) -> Dict[s
         recommendations.append("Expand project descriptions with architecture, tools used, and concrete outcomes (aim for 350-650 words).")
 
     top_skills = ", ".join(skills[:5]) if skills else "Python, SQL, and analytical problem-solving"
-    role_hint = "Aspiring AI / Data Professional"
-    if any(s.lower() in {"react", "typescript", "javascript"} for s in skills):
-        role_hint = "Full-Stack / Software Engineer"
-    elif any(s.lower() in {"power bi", "tableau", "excel"} for s in skills):
-        role_hint = "Data & Business Intelligence Analyst"
+    role_hint = target_role.strip() if target_role and target_role.strip() else "Aspiring AI / Data Professional"
+    if role_hint == "Aspiring AI / Data Professional":
+        if any(s.lower() in {"react", "typescript", "javascript"} for s in skills):
+            role_hint = "Full-Stack / Software Engineer"
+        elif any(s.lower() in {"power bi", "tableau", "excel"} for s in skills):
+            role_hint = "Data & Business Intelligence Analyst"
 
     rewritten_summary = (
         f"{role_hint} with hands-on experience in {top_skills}. "
@@ -163,10 +183,12 @@ def analyze_resume(
     parsed_data: Dict[str, Any],
     user_settings: Optional[UserAISettings] = None,
     db: Optional[Session] = None,
+    target_role: str = "",
 ) -> Dict[str, Any]:
-    baseline = _compute_heuristic_baseline(raw_text, parsed_data)
+    baseline = _compute_heuristic_baseline(raw_text, parsed_data, target_role=target_role)
 
     prompt = RESUME_ANALYSIS_USER.format(
+        target_role=target_role or "General Technical / Data / AI Role",
         parsed_summary=json.dumps(parsed_data, indent=2)[:4000],
         resume_text=raw_text[:8000],
         baseline_score=baseline["ats_score_estimate"],

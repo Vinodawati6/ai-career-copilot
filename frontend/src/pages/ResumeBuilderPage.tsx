@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Download, FileText, Loader2, Save, Sparkles, Wand2 } from "lucide-react";
+import { useLocation } from "react-router-dom";
+import { Copy, Download, FileText, Loader2, Save, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { api, downloadProtectedFile, getApiError } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -24,6 +25,7 @@ const EMPTY_CONTENT: ResumeContentData = {
 export const ResumeBuilderPage: React.FC = () => {
   const { user } = useAuth();
   const { notify } = useToast();
+  const location = useLocation();
   const [savedResumes, setSavedResumes] = useState<GeneratedResume[]>([]);
   const [activeId, setActiveId] = useState<number | null>(null);
   const [title, setTitle] = useState("Tailored ATS Resume");
@@ -41,6 +43,7 @@ export const ResumeBuilderPage: React.FC = () => {
   const [clJD, setClJD] = useState("");
   const [clGenerating, setClGenerating] = useState(false);
   const [coverLetters, setCoverLetters] = useState<CoverLetter[]>([]);
+  const [selectedClId, setSelectedClId] = useState<number | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -52,8 +55,20 @@ export const ResumeBuilderPage: React.FC = () => {
         ]);
         setSavedResumes(genRes.data);
         setCoverLetters(clRes.data);
+        if (clRes.data.length > 0) setSelectedClId(clRes.data[0].id);
 
-        if (genRes.data.length > 0) {
+        const navState = location.state as {
+          fromAnalyzer?: boolean;
+          targetRole?: string;
+          content?: ResumeContentData;
+        } | null;
+
+        if (navState?.fromAnalyzer && navState.content) {
+          setActiveId(null);
+          setTitle("Analyzer Tailored Draft");
+          if (navState.targetRole) setTargetRole(navState.targetRole);
+          setContent(navState.content);
+        } else if (genRes.data.length > 0) {
           const first = genRes.data[0];
           setActiveId(first.id);
           setTitle(first.title);
@@ -81,7 +96,7 @@ export const ResumeBuilderPage: React.FC = () => {
         notify(getApiError(err, "Failed to load resume builder data."), "error");
       }
     })();
-  }, [notify, user]);
+  }, [location.state, notify, user]);
 
   const handleSave = async (): Promise<number | null> => {
     setSaving(true);
@@ -162,6 +177,7 @@ export const ResumeBuilderPage: React.FC = () => {
         job_description: clJD,
       });
       setCoverLetters((prev) => [data, ...prev]);
+      setSelectedClId(data.id);
       notify("Cover letter generated!", "success");
     } catch (err) {
       notify(getApiError(err, "Cover letter generation failed."), "error");
@@ -170,7 +186,36 @@ export const ResumeBuilderPage: React.FC = () => {
     }
   };
 
+  const handleDeleteVersion = async (id: number) => {
+    try {
+      await api.delete(`/builder/resumes/${id}`);
+      const remaining = savedResumes.filter((r) => r.id !== id);
+      setSavedResumes(remaining);
+      if (activeId === id) {
+        if (remaining.length > 0) {
+          setActiveId(remaining[0].id);
+          setTitle(remaining[0].title);
+          setTargetRole(remaining[0].target_role);
+          setTemplate(remaining[0].template_name);
+          setContent(remaining[0].content_json);
+        } else {
+          setActiveId(null);
+        }
+      }
+      notify("Saved resume version deleted.", "info");
+    } catch (err) {
+      notify(getApiError(err, "Could not delete resume version."), "error");
+    }
+  };
+
   const linesToArr = (txt: string) => txt.split("\n").map((s) => s.trim()).filter(Boolean);
+  const headingColorClass =
+    template === "modern_ats"
+      ? "text-blue-800"
+      : template === "technical_minimal"
+        ? "text-indigo-700"
+        : "text-slate-900";
+  const activeCoverLetter = coverLetters.find((c) => c.id === selectedClId) || coverLetters[0] || null;
 
   return (
     <div className="space-y-6">
@@ -198,21 +243,32 @@ export const ResumeBuilderPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-slate-400">Saved Versions:</span>
           {savedResumes.map((r) => (
-            <button
+            <div
               key={r.id}
-              onClick={() => {
-                setActiveId(r.id);
-                setTitle(r.title);
-                setTargetRole(r.target_role);
-                setTemplate(r.template_name);
-                setContent(r.content_json);
-              }}
-              className={`rounded-lg border px-3 py-1 text-xs ${
+              className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1 text-xs ${
                 activeId === r.id ? "border-violet-500/50 bg-violet-500/20 text-white" : "border-white/10 text-slate-400"
               }`}
             >
-              {r.title}
-            </button>
+              <button
+                onClick={() => {
+                  setActiveId(r.id);
+                  setTitle(r.title);
+                  setTargetRole(r.target_role);
+                  setTemplate(r.template_name);
+                  setContent(r.content_json);
+                }}
+                className="hover:text-white"
+              >
+                {r.title}
+              </button>
+              <button
+                onClick={() => handleDeleteVersion(r.id)}
+                className="ml-1 text-slate-500 hover:text-rose-400"
+                title="Delete saved version"
+              >
+                <Trash2 className="h-3 w-3" />
+              </button>
+            </div>
           ))}
           <button
             onClick={() => {
@@ -357,21 +413,21 @@ export const ResumeBuilderPage: React.FC = () => {
 
             {content.summary && (
               <div className="mt-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-blue-800">Professional Summary</h3>
+                <h3 className={`text-xs font-bold uppercase tracking-wider ${headingColorClass}`}>Professional Summary</h3>
                 <p className="mt-1 text-xs leading-relaxed text-slate-800">{content.summary}</p>
               </div>
             )}
 
             {content.skills.length > 0 && (
               <div className="mt-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-blue-800">Technical Skills</h3>
+                <h3 className={`text-xs font-bold uppercase tracking-wider ${headingColorClass}`}>Technical Skills</h3>
                 <p className="mt-1 text-xs text-slate-800">{content.skills.join(" • ")}</p>
               </div>
             )}
 
             {content.experience.length > 0 && (
               <div className="mt-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-blue-800">Experience</h3>
+                <h3 className={`text-xs font-bold uppercase tracking-wider ${headingColorClass}`}>Experience</h3>
                 <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-slate-800">
                   {content.experience.map((e, i) => (
                     <li key={i}>{e}</li>
@@ -382,7 +438,7 @@ export const ResumeBuilderPage: React.FC = () => {
 
             {content.projects.length > 0 && (
               <div className="mt-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-blue-800">Projects</h3>
+                <h3 className={`text-xs font-bold uppercase tracking-wider ${headingColorClass}`}>Projects</h3>
                 <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-slate-800">
                   {content.projects.map((p, i) => (
                     <li key={i}>{p}</li>
@@ -393,7 +449,7 @@ export const ResumeBuilderPage: React.FC = () => {
 
             {content.education.length > 0 && (
               <div className="mt-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-blue-800">Education</h3>
+                <h3 className={`text-xs font-bold uppercase tracking-wider ${headingColorClass}`}>Education</h3>
                 <ul className="mt-1 space-y-1 text-xs text-slate-800">
                   {content.education.map((ed, i) => (
                     <li key={i}>{ed}</li>
@@ -404,7 +460,7 @@ export const ResumeBuilderPage: React.FC = () => {
 
             {content.certifications.length > 0 && (
               <div className="mt-4">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-blue-800">Certifications</h3>
+                <h3 className={`text-xs font-bold uppercase tracking-wider ${headingColorClass}`}>Certifications</h3>
                 <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-slate-800">
                   {content.certifications.map((c, i) => (
                     <li key={i}>{c}</li>
@@ -428,12 +484,40 @@ export const ResumeBuilderPage: React.FC = () => {
                 Generate Grounded Cover Letter
               </button>
             </form>
-            {coverLetters.length > 0 && (
+            {coverLetters.length > 1 && (
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {coverLetters.slice(0, 6).map((cl) => (
+                  <button
+                    key={cl.id}
+                    onClick={() => setSelectedClId(cl.id)}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] ${
+                      activeCoverLetter?.id === cl.id
+                        ? "border-violet-500/50 bg-violet-500/20 text-white"
+                        : "border-white/10 text-slate-400"
+                    }`}
+                  >
+                    {cl.job_title} @ {cl.company_name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {activeCoverLetter && (
               <div className="mt-4 rounded-xl border border-white/10 bg-slate-950/70 p-4 text-xs leading-relaxed whitespace-pre-wrap text-slate-200">
-                <div className="mb-2 font-semibold text-violet-300">
-                  {coverLetters[0].job_title} @ {coverLetters[0].company_name}
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="font-semibold text-violet-300">
+                    {activeCoverLetter.job_title} @ {activeCoverLetter.company_name}
+                  </span>
+                  <button
+                    onClick={() => {
+                      navigator.clipboard.writeText(activeCoverLetter.content);
+                      notify("Cover letter copied!", "success");
+                    }}
+                    className="inline-flex items-center gap-1 rounded border border-white/10 px-2 py-1 text-[11px] text-slate-300 hover:text-white"
+                  >
+                    <Copy className="h-3 w-3" /> Copy
+                  </button>
                 </div>
-                {coverLetters[0].content}
+                {activeCoverLetter.content}
               </div>
             )}
           </GlassCard>

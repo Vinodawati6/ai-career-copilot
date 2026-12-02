@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 class ResumeTextCreate(BaseModel):
     title: str = Field(default="Uploaded Resume", min_length=1, max_length=255)
     raw_text: str = Field(..., min_length=50, max_length=60000)
+    target_role: str = Field(default="", max_length=255)
 
 
 class ResumeAnalysisOut(BaseModel):

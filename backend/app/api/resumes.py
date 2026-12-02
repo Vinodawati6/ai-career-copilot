@@ -1,12 +1,12 @@
 from typing import List
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.rate_limiter import enforce_ai_rate_limit
 from app.core.security import get_current_user, sanitize_text
 from app.database.session import get_db
-from app.models import Resume, ResumeAnalysis, Skill, User, UserAISettings
+from app.models import Resume, ResumeAnalysis, Skill, User, UserAISettings, UserProfile
 from app.schemas.resume import ResumeAnalysisOut, ResumeOut, ResumeTextCreate
 from app.services.resume_analyzer import analyze_resume
 from app.services.resume_parser import extract_text_from_bytes, parse_resume_text
@@ -44,6 +44,15 @@ def _sync_resume_skills(db: Session, user_id: int, skills: List[str]) -> None:
             existing.add(sk.lower())
 
 
+def _resolve_user_target_role(db: Session, user_id: int, explicit_role: str = "") -> str:
+    if explicit_role and explicit_role.strip():
+        return sanitize_text(explicit_role, 255)
+    profile = db.query(UserProfile).filter(UserProfile.user_id == user_id).first()
+    if profile and profile.target_roles:
+        return str(profile.target_roles[0])
+    return ""
+
+
 def _create_and_analyze_resume(
     db: Session,
     user: User,
@@ -51,6 +60,7 @@ def _create_and_analyze_resume(
     filename: str,
     file_type: str,
     raw_text: str,
+    target_role: str = "",
 ) -> ResumeOut:
     parsed = parse_resume_text(raw_text)
     db.query(Resume).filter(Resume.user_id == user.id).update({"is_primary": False})
@@ -70,7 +80,8 @@ def _create_and_analyze_resume(
     _sync_resume_skills(db, user.id, parsed.get("skills", []))
 
     ai_cfg = db.query(UserAISettings).filter(UserAISettings.user_id == user.id).first()
-    analysis_dict = analyze_resume(raw_text, parsed, user_settings=ai_cfg, db=db)
+    resolved_role = _resolve_user_target_role(db, user.id, target_role)
+    analysis_dict = analyze_resume(raw_text, parsed, user_settings=ai_cfg, db=db, target_role=resolved_role)
 
     analysis = ResumeAnalysis(
         resume_id=resume.id,
@@ -108,6 +119,7 @@ def list_resumes(current_user: User = Depends(get_current_user), db: Session = D
 async def upload_resume_file(
     file: UploadFile = File(...),
     title: str = Form(default=""),
+    target_role: str = Form(default=""),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -142,7 +154,7 @@ async def upload_resume_file(
         )
 
     resolved_title = title.strip() or filename.rsplit(".", 1)[0]
-    return _create_and_analyze_resume(db, current_user, resolved_title, filename, file_type, raw_text)
+    return _create_and_analyze_resume(db, current_user, resolved_title, filename, file_type, raw_text, target_role=target_role)
 
 
 @router.post("/text", response_model=ResumeOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(enforce_ai_rate_limit)])
@@ -152,12 +164,21 @@ def create_resume_from_text(
     db: Session = Depends(get_db),
 ):
     raw_text = sanitize_text(payload.raw_text, max_length=60000)
-    return _create_and_analyze_resume(db, current_user, payload.title, f"{payload.title}.txt", "text", raw_text)
+    return _create_and_analyze_resume(
+        db,
+        current_user,
+        payload.title,
+        f"{payload.title}.txt",
+        "text",
+        raw_text,
+        target_role=payload.target_role,
+    )
 
 
 @router.post("/{resume_id}/analyze", response_model=ResumeAnalysisOut, dependencies=[Depends(enforce_ai_rate_limit)])
 def reanalyze_resume(
     resume_id: int,
+    target_role: str = Query(default="", max_length=255),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -165,7 +186,8 @@ def reanalyze_resume(
     if not resume:
         raise HTTPException(status_code=404, detail="Resume not found.")
     ai_cfg = db.query(UserAISettings).filter(UserAISettings.user_id == current_user.id).first()
-    analysis_dict = analyze_resume(resume.raw_text, resume.parsed_data or {}, user_settings=ai_cfg, db=db)
+    resolved_role = _resolve_user_target_role(db, current_user.id, target_role)
+    analysis_dict = analyze_resume(resume.raw_text, resume.parsed_data or {}, user_settings=ai_cfg, db=db, target_role=resolved_role)
 
     analysis = ResumeAnalysis(
         resume_id=resume.id,

@@ -93,3 +93,7 @@ def test_ai_json_extraction_and_validation():
     assert 0 <= analysis["ats_score_estimate"] <= 100
     assert len(analysis["strengths"]) >= 1
     assert isinstance(analysis["section_scores"], dict)
+
+    fs_analysis = analyze_resume(SAMPLE_RESUME, parsed_resume, target_role="Full Stack Developer")
+    assert "React" in fs_analysis["missing_keywords"]
+    assert "TypeScript" in fs_analysis["missing_keywords"]

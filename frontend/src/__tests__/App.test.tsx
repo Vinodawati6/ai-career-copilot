@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { LandingPage } from "../pages/LandingPage";
 import { AuthPage } from "../pages/AuthPage";
 import { ScoreRing, EmptyState } from "../components/ui/GlassCard";
+import { SimpleMarkdown } from "../components/ui/SimpleMarkdown";
 import { AuthProvider } from "../context/AuthContext";
 import { ToastProvider } from "../context/ToastContext";
 
@@ -54,5 +55,14 @@ describe("AI Career Copilot Frontend Components", () => {
     expect(screen.getByText("84")).toBeInTheDocument();
     expect(screen.getByText("ATS Estimate")).toBeInTheDocument();
     expect(screen.getByText("Nothing Here")).toBeInTheDocument();
+  });
+
+  it("renders SimpleMarkdown headings, bold text, and bullets cleanly", () => {
+    render(
+      <SimpleMarkdown content={"### Strategy\n- Focus on **Python** and `FastAPI`."} />
+    );
+    expect(screen.getByText("Strategy")).toBeInTheDocument();
+    expect(screen.getByText("Python")).toBeInTheDocument();
+    expect(screen.getByText("FastAPI")).toBeInTheDocument();
   });
 });
